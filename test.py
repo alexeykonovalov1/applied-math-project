@@ -25,7 +25,7 @@ class Reflection(NamedTuple):
     mirror: tuple[float, float]
     reflected: tuple[float, float]
 
-    
+
 def evaluate(function, x):
     try:
         return float(function(float(x)))
