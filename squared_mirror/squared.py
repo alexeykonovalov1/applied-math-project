@@ -1,0 +1,56 @@
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.animation import FuncAnimation, PillowWriter
+
+
+def closest_on_parabola(a):
+    # P = (a, a), Q = (u, u**2).
+    # D(u) = (u - a)**2 + (u**2 - a)**2.
+    # The coefficients below come from D'(u) / 2.
+    roots = np.roots([2, 0, 1 - 2 * a, -a])
+    candidates = roots.real[np.abs(roots.imag) < 1e-9]
+    distances_squared = (candidates - a)**2 + (candidates**2 - a)**2
+    u = candidates[np.argmin(distances_squared)]
+    return u, u**2
+
+
+a = np.linspace(-2, 3, 151)
+start = np.column_stack((a, a))
+closest = np.array([closest_on_parabola(value) for value in a])
+
+# Move each dot toward its closest point, then keep going.
+half_steps = 30
+step = (closest - start) / half_steps
+positions = start.copy()
+frames = [positions.copy()]
+
+for _ in range(2 * half_steps):
+    positions += step
+    frames.append(positions.copy())
+
+np.testing.assert_allclose(frames[half_steps], closest, atol=1e-12)
+
+fig, ax = plt.subplots(figsize=(6, 6.5), layout="constrained")
+u = np.linspace(-2.1, 2.1, 400)
+ax.plot(u, u**2, color="steelblue", label=r"Mirror $y=x^2$")
+ax.plot(*start.T, color="gray", label=r"Original $y=x$")
+dots = ax.scatter(*start.T, s=13, color="darkorange", label="Moving samples")
+ax.set(xlim=(-2.4, 3.4), ylim=(-2.4, 4.2), xlabel="x", ylabel="y")
+ax.set_aspect("equal")
+ax.grid(alpha=0.2)
+ax.legend(loc="lower right")
+
+
+def draw_frame(i):
+    dots.set_offsets(frames[i])
+    ax.set_title(f"Closest-point reflection · step {i} of {len(frames) - 1}")
+
+
+animation = FuncAnimation(fig, draw_frame, frames=len(frames), interval=80)
+animation.save("line_across_parabola.gif", writer=PillowWriter(fps=12.5))
+
+draw_frame(len(frames) - 1)
+dots.set_label("Reflected samples")
+ax.legend(loc="lower right")
+ax.set_title(r"Reflection of $y=x$ across $y=x^2$")
+fig.savefig("line_across_parabola.png", dpi=160)
