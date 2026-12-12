@@ -1,29 +1,40 @@
 """Animate the reflection of an exponential curve across the y-axis."""
 
+import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.animation import FuncAnimation, PillowWriter
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reflection-lab"))
+from presets import PRESETS
+from reflection_core import reflect_curve
 
 
 def main():
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
     parser = ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output-dir", type=Path, default=Path.cwd(),
+        "--output-dir",
+        type=Path,
+        default=Path.cwd(),
         help="Directory for the generated GIF and PNG (defaults to the working directory)",
     )
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Start with 121 points on the original graph.
-    x = np.linspace(-1.6, 1.6, 121)
-    start = np.column_stack((x, np.exp(x)))
-
-    # The closest point on the y-axis has the same height.
-    closest = start.copy()
-    closest[:, 0] = 0
+    preset = next(p for p in PRESETS if p["id"] == "exponential")
+    images = reflect_curve(
+        preset["f"],
+        preset["g"],
+        preset["source"],
+        mirror_range=preset["mirror"],
+        source_samples=preset["count"],
+    )
+    start = np.array([r.source for r in images])
+    closest = np.array([r.mirror for r in images])
 
     # Give each dot a step that takes it to the mirror in 30 moves.
     half_steps = 30
@@ -57,7 +68,9 @@ def main():
 
     animation = FuncAnimation(fig, draw_frame, frames=len(frames), interval=80)
     animation.save(
-        args.output_dir / "exponential_motion.gif", writer=PillowWriter(fps=12.5), dpi=100,
+        args.output_dir / "exponential_motion.gif",
+        writer=PillowWriter(fps=12.5),
+        dpi=100,
     )
 
     draw_frame(len(frames) - 1)

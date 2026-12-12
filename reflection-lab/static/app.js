@@ -91,7 +91,11 @@ function setPreset(p, reset=false) {
   if (reset) {
     $('mutual').checked=false; $('speed').value='1'; $('mode').value='all';
     $('sampling').open=false;
+    $('method').value='closest';
+    for(const key of ['clamp','adaptive','lock']) $(key).checked=true;
+    for(const key of ['evolute','normals']) $(key).checked=false;
   }
+  if(/^x\s*=/i.test(p.g) && $('method').value==='vertical') $('method').value='closest';
   for (const k of ['f','g','count']) $(k).value=p[k];
   [$('smin').value,$('smax').value]=p.source;
   [$('mmin').value,$('mmax').value]=p.mirror;
@@ -110,7 +114,11 @@ function refreshLabels() {
   }
   document.querySelector('.functions').classList.toggle('long-input',Math.max($('f').value.length,$('g').value.length)>10);
   const vertical = /^x\s*=/i.test($('g').value.trim());
+  const verticalSource = /^x\s*=/i.test($('f').value.trim());
+  $('f-prefix').hidden=verticalSource;
+  $('source-axis').textContent=verticalSource?'Source y':'Source x';
   $('g-prefix').hidden=vertical;
+  $('rays-label').textContent=$('method').value==='vertical'?'Sample rays':'Sample normals';
   $('mirror-axis').textContent=vertical?'Mirror y':'Mirror x';
   const colors = p?.id==='exponential'?['#93b7d4','#808080']:baseColors;
   document.documentElement.style.setProperty('--f',colors[0]);
@@ -135,7 +143,8 @@ function alertPlot(text, problem=false) {
 function formData() {
   const data={f:$('f').value.trim(), g:$('g').value.trim(),
     source:[readNum('smin'),readNum('smax')], mirror:[readNum('mmin'),readNum('mmax')],
-    count:readNum('count'),mutual:$('mutual').checked};
+    count:readNum('count'),mutual:$('mutual').checked,mode:$('method').value,
+    clamp:$('clamp').checked,adaptive:$('adaptive').checked,evolute_overlay:$('evolute').checked};
   for (const k of ['f','g','source','mirror','count']) fieldError(k,'');
   for(const k of ['source','mirror']) {
     const [a,b]=data[k];
@@ -165,7 +174,7 @@ async function run(version, resetView) {
     const p=presets.find(p=>p.f===data.f && p.g===data.g);
     const originalRanges=p && String(p.source)===String(data.source) && String(p.mirror)===String(data.mirror);
     const full=fitBounds(answer);
-    const newHome=originalRanges&&!data.mutual&&p.bounds ? p.bounds : focusedBounds(full,answer);
+    const newHome=originalRanges&&!data.mutual&&data.mode==='closest'&&p.bounds ? p.bounds : focusedBounds(full,answer);
     const cropped=!originalRanges && newHome!==full;
     if(resetView || !view || isDefaultView) {
       isDefaultView=true;
@@ -180,10 +189,7 @@ async function run(version, resetView) {
     if(version!==requestId) return;
     await renderPlot();
     updatePlayer();
-    const status=[];
-    if(answer.gaps) status.push('Undefined regions or jumps are shown as gaps.');
-    if(cropped && isDefaultView) status.push('Use Auto fit to see the full range.');
-    alertPlot(status.join(' '));
+    showStatus(answer,data,cropped);
   } catch (err) {
     if(err.name==='AbortError'||version!==requestId)return;
     if(err.field) {
@@ -198,18 +204,37 @@ async function run(version, resetView) {
     if(version===requestId) $('loading').hidden=true;
   }
 }
+function showStatus(answer,data,cropped=false) {
+  const status=[];
+  const sets=[answer.forward,answer.reverse].filter(Boolean);
+  if(sets.some(s=>s.clamped.includes(true))) status.push('Squares mark endpoint projections.');
+  if(sets.some(s=>s.ties)) status.push('Rings mark equally close images.');
+  if(data.evolute_overlay && ![answer.evolute,answer.reverse_evolute].some(line=>line?.length))
+    status.push('No finite centres of curvature.');
+  if(data.mode==='vertical' && sets.some(s=>s.skipped)) status.push('Some samples fall outside the shared domain.');
+  if(answer.gaps) status.push('Undefined regions or jumps are shown as gaps.');
+  if(cropped && isDefaultView) status.push('Use Auto fit to see the full range.');
+  alertPlot(status.join(' '));
+}
 $('reset').onclick=()=>setPreset(selected,true);
 for (const id of ['f','g','count','smin','smax','mmin','mmax']) {
   $(id).oninput=()=>{refreshLabels();schedule();};
   $(id).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();schedule(true);$(id).blur();}};
 }
-$('mutual').onchange=()=>schedule(true,true);
+for(const key of ['mutual','method','clamp','adaptive','evolute']) {
+  $(key).onchange=()=>{refreshLabels();schedule(true);};
+}
+for(const key of ['lock','normals']) $(key).onchange=()=>{
+  if(!drawn)return;
+  if(key==='lock' && isDefaultView)view=initialView(homeBounds);
+  renderPlot();
+};
 function pretty(expr) {
   return expr.replace(/\*\*/g,'^').replace(/\^([234])\b/g,(_,n)=>({'2':'²','3':'³','4':'⁴'})[n])
     .replaceAll('*','·').replaceAll('pi','π').replaceAll('-','−');
 }
 function updateTitle() {
-  const f='y = '+pretty(params.f), g=(result.vertical===null?'y = ':'')+pretty(params.g);
+  const f=(/^x\s*=/i.test(params.f)?'':'y = ')+pretty(params.f), g=(result.vertical===null?'y = ':'')+pretty(params.g);
   const long=(f+g).length>55;
   const a=document.createElement('em'), b=document.createElement('em');
   a.textContent=f; b.textContent=g;
@@ -255,6 +280,7 @@ function size() {
 // Pad the shorter dimension of the initial view. The data and both sampling
 // intervals stay untouched. Manually entered limits are never expanded.
 function initialView(base) {
+  if(!$('lock').checked) return [...base];
   const [w,h]=size(), [l,r,b,t]=base;
   let dx=r-l, dy=t-b, ratio=w/h;
   if(dx/dy<ratio) dx=Math.min(dy*ratio,Math.max(dx,dy*1.65));
@@ -268,6 +294,7 @@ function writeBounds() {
 }
 function plotArea() {
   const [w,h]=size(), [l,r,b,t]=view;
+  if(!$('lock').checked)return {x:[0,1],y:[0,1],w,h};
   const scale=Math.min(w/(r-l),h/(t-b));
   const x=Math.min(1,scale*(r-l)/w), y=Math.min(1,scale*(t-b)/h);
   return {x:[(1-x)/2,(1+x)/2],y:[(1-y)/2,(1+y)/2],w:w*x,h:h*y};
@@ -319,7 +346,9 @@ function buildLayout() {
     plot_bgcolor:'#fff',paper_bgcolor:'#fff',font:{family:'Inter, Arial, sans-serif',size:13,color:'#222c3c'},
     dragmode:'pan',hovermode:'closest',hoverdistance:12,
     xaxis:axis(view.slice(0,2),area.x,'x',area.w),
-    yaxis:axis(view.slice(2),area.y,'y',area.h),
+    yaxis:{...axis(view.slice(2),area.y,'y',area.h),
+      scaleanchor:$('lock').checked?'x':false,scaleratio:1,constrain:'domain'},
+    uirevision:'reflection-lab',
     showlegend:true,
     legend:{...legendPlace(area),orientation:'v',bordercolor:'#d1d6dd',borderwidth:1,
       bgcolor:'rgba(255,255,255,0.90)',font:{size:compact?10:13},itemwidth:compact?30:36,
@@ -365,7 +394,7 @@ $('home').onclick=()=>{if(homeBounds) updateView(initialView(homeBounds),true);}
 $('fit').onclick=()=>{
   if(!result)return;
   updateView(initialView(fitBounds(result)));
-  if(!$('notice').classList.contains('problem')) alertPlot(result.gaps?'Undefined regions or jumps are shown as gaps.':'');
+  if(!$('notice').classList.contains('problem')) showStatus(result,params);
 };
 function expand(active) {
   $('stage').classList.toggle('expanded',active);
@@ -394,15 +423,50 @@ function guideLine(set,step) {
   const [x,y,u,v,r,s]=set.points[step-1];
   return {x:[x,u,r],y:[y,v,s]};
 }
+function branchLines(set,step) {
+  const pos=positions(set,step), x=[], y=[];
+  for(const path of set.paths) {
+    for(const index of path) {
+      if(index>=pos.x.length) break;
+      x.push(pos.x[index]);y.push(pos.y[index]);
+    }
+    x.push(null);y.push(null);
+  }
+  return {x,y};
+}
+function rays(set,color) {
+  const x=[], y=[], stride=Math.ceil(set.points.length/14);
+  for(let i=0;i<set.points.length;i+=stride){
+    const [a,b,u,v,r,s]=set.points[i];
+    x.push(a,u,r,null);y.push(b,v,s,null);
+  }
+  return {type:'scatter',mode:'lines',x,y,line:{color,width:1,dash:'dot'},
+    opacity:.7,hoverinfo:'skip',showlegend:false};
+}
+function inspect(point) {
+  const i=chart.data.findIndex(t=>t.uid==='inspection');
+  if(i<0)return;
+  const row=result[point?.data.meta?.direction]?.points[point.pointNumber];
+  if(!row && !chart.data[i].x.length)return;
+  const [a,b,u,v,r,s]=row||[];
+  Plotly.restyle(chart,{x:[row?[a,u,r]:[]],y:[row?[b,v,s]:[]]},[i]);
+}
 function curves() {
   const exp=lastPreset?.id==='exponential', color=exp?['#4682b480','#808080',...baseColors.slice(2)]:baseColors;
   const hover='<b>%{x:.4~g}, %{y:.4~g}</b><extra></extra>';
   const line=(points,name,i)=>({x:points.map(p=>p?.[0]??null),y:points.map(p=>p?.[1]??null),
     name,mode:'lines',type:'scatter',line:{color:color[i],width:mobile()?1.8:2.35,simplify:false},connectgaps:false,
     hovertemplate:name+'<br>'+hover,showlegend:true});
-  const samples=(set,i)=>({type:'scatter',mode:'markers',...positions(set,frame),
-    name:i===2?'Reflected samples':'Reverse reflection',marker:{color:color[i],size:mobile()?4.4:6.6},
-    hovertemplate:(i===2?'Reflection':'Reverse reflection')+'<br>'+hover,showlegend:true});
+  const samples=(set,i)=>({
+    type:'scatter',mode:'markers',...positions(set,frame),
+    uid:'samples'+i,legendgroup:'images'+i,meta:{direction:i===2?'forward':'reverse'},
+    name:i===2?'Reflected samples':'Reverse reflection',
+    marker:{color:color[i],size:set.points.map((_,j)=>set.tied[j]?12:set.clamped[j]?7:mobile()?4:5),
+      symbol:set.points.map((_,j)=>set.tied[j]?'circle-open':set.clamped[j]?'square':'circle'),
+      line:{width:set.tied.map(t=>t?2:0),color:color[i]}},
+    customdata:set.points.map(([x,y,u,v],j)=>[Math.hypot(u-x,v-y),set.clamped[j]?' · endpoint':set.tied[j]?' · tie':'']),
+    hovertemplate:'<b>(%{x:.5~g}, %{y:.5~g})</b><br>‖P − Q‖ = %{customdata[0]:.5~g}%{customdata[1]}<extra></extra>',
+    showlegend:true});
   const guide=(set,i)=>({type:'scatter',mode:'lines+markers',...guideLine(set,frame),
     marker:{color:color[i],size:8,line:{color:'white',width:1}},line:{color:color[i],dash:'dot',width:1.8},
     showlegend:false,hoverinfo:'skip'});
@@ -414,6 +478,19 @@ function curves() {
   if(result.reverse) combined.push(samples(result.reverse,3));
   combined.push(guide(result.forward,2));
   if(result.reverse) combined.push(guide(result.reverse,3));
+  const sets=[result.forward,result.reverse].filter(Boolean);
+  sets.forEach((set,j)=>combined.push({type:'scatter',mode:'lines',...branchLines(set,frame),
+    uid:'branches'+j,legendgroup:'images'+(j+2),hoverinfo:'skip',showlegend:false,
+    line:{color:color[j+2],width:1.6,simplify:false},connectgaps:false}));
+  if($('normals').checked)sets.forEach((set,j)=>combined.push({...rays(set,color[j+2]),legendgroup:'images'+(j+2)}));
+  for(const [j,points] of [result.evolute,result.reverse_evolute].entries()) {
+    if(!points?.length)continue;
+    const overlay=line(points,j?'Reverse evolute':'Evolute',j);
+    overlay.line={color:j?'#b04779':'#098674',width:1.7,dash:'dash'};
+    combined.push(overlay);
+  }
+  combined.push({type:'scatter',uid:'inspection',x:[],y:[],mode:'lines+markers',hoverinfo:'skip',
+    showlegend:false,line:{color:'#20385b',width:1.7},marker:{size:[6,9,6],color:'#20385b'}});
   return combined;
 }
 async function renderPlot(resizing=false) {
@@ -428,6 +505,8 @@ async function renderPlot(resizing=false) {
       const a=chart.layout.xaxis.range, b=chart.layout.yaxis.range;
       isDefaultView=false;view=[...a,...b];writeBounds();
     });
+    chart.on('plotly_hover',event=>inspect(event.points[0]));
+    chart.on('plotly_unhover',()=>inspect(null));
     chart.on('plotly_doubleclick',()=>$('home').click());
     drawn=true;
   }
@@ -463,7 +542,7 @@ function move(step) {
   motionQueue=motionQueue.then(async()=>{
     if(version!==motionVersion) return;
     const sets=[result.forward,result.reverse].filter(Boolean);
-    const layers=[...sets.map(s=>positions(s,frame)),...sets.map(s=>guideLine(s,frame))];
+    const layers=[...sets.map(s=>positions(s,frame)),...sets.map(s=>guideLine(s,frame)),...sets.map(s=>branchLines(s,frame))];
     await Plotly.restyle(chart,{x:layers.map(p=>p.x),y:layers.map(p=>p.y)},layers.map((_,i)=>i+2));
     chart.querySelector('.legend .bg')?.setAttribute('rx','5');
   }).catch(err=>{console.error(err);pause();alertPlot('Playback stopped. Try resetting the plot.',true);});
@@ -498,9 +577,10 @@ function download(url,filename) {
 }
 $('csv').onclick=()=>{
   if(!result)return;
-  let csv='direction,source_x,source_y,mirror_x,mirror_y,reflected_x,reflected_y\r\n';
+  let csv='direction,source_x,source_y,mirror_x,mirror_y,reflected_x,reflected_y,clamped,tied\r\n';
   for(const dir of ['forward','reverse']) {
-    for(const p of result[dir]?.points||[]) csv+=dir+','+p.join(',')+'\r\n';
+    const set=result[dir];
+    set?.points.forEach((p,i)=>{csv+=[dir,...p,set.clamped[i],set.tied[i]].join(',')+'\r\n';});
   }
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   download(url,(lastPreset?.id||'reflection')+'.csv');

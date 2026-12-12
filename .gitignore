@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+/demo-output/
+# Regenerate the demo plots with the scripts in the README.
+/demo.png
+/line_across_parabola.png
+/line_across_parabola.gif
+/exponential_final.png
+/exponential_motion.gif
+/linear_mirror/*.png
+/linear_mirror/*.gif
+/variations/*.gif
+/variations/*.png
+/squared_mirror/*.png
+/squared_mirror/*.gif
+/sine_horizontal.png
+/sine_horizontal.gif
+/cubic_diagonal.png
+/cubic_diagonal.gif
+/quadratic_cosine.png
+/quadratic_cosine.gif
+/line_quartic.png
+/line_quartic.gif
+/reflection-lab/static/vendor/plotly.min.js

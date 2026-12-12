@@ -1,10 +1,10 @@
 # Reflection Lab
 
-An interactive workspace based on [alexeykonovalov1/applied-math-project](https://github.com/alexeykonovalov1/applied-math-project/tree/2ec4f4a83237117b65ce6b3f78b42ec254664b9a). The solver uses NumPy and SciPy on a FastAPI server. The browser uses Plotly.js for the graph and animates the returned points locally.
+Explore how a sampled curve reflects across a line or another curve. Each orange point is the image of a source point P through a mirror point Q. Drag the timeline to step 30 to see the mirror points, then to step 60 to see the final images R = 2Q − P.
 
 ## Start locally
 
-Use Python 3.11 or newer. From the extracted reflection-lab directory, run these commands.
+Use Python 3.11 or newer. Run these commands from the `reflection-lab` directory in the repository or the extracted app ZIP.
 
 ```sh
 python -m venv .venv
@@ -13,39 +13,61 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-For Windows PowerShell, replace the activation line with `.venv\Scripts\Activate.ps1`. Open [localhost on port 3000](http://127.0.0.1:3000) in your browser. Press Ctrl+C in the terminal to stop the server. The graph library, fonts and icons are bundled for offline use after installation.
+On Windows PowerShell use `.venv\Scripts\Activate.ps1` for activation. Open [localhost on port 3000](http://127.0.0.1:3000). Press Ctrl+C to stop the server. Plotly.js comes from the installed Plotly Python package. The app serves it, the fonts and the icons locally, so the graph works offline after installation.
 
-Run the numerical tests from the same directory with `python -m unittest discover -s tests -v`.
+Run `python -m unittest discover -s tests -v` from the same directory. The standalone ZIP omits the repository demos, so their integration tests are skipped there.
 
-## Working with functions
+## Explore the geometry
 
-Select any of the six examples or edit both fields. The graph updates after a short pause. Reset restores the last selected example, including its sample intervals. Mutual reflection adds the reverse calculation in purple.
+* **Closest point** minimizes the distance from P to the mirror. Try *Line across quartic*. Rings mark multiple closest images of one source sample. Hover over each to see the segment P–Q–R and the distance from P to Q.
+* **All normals** includes the other local distance minima detected in the search interval. This can reveal additional branches. Stationary maxima are excluded.
+* **Vertical** gives R = (x, 2g(x) − f(x)). It needs two functions of x. With clamping enabled, points outside the mirror interval are skipped because they have no mirror point at the same x.
+* **Mutual reflection** repeats the selected calculation with the curves and their sampling intervals exchanged. The reverse images are purple.
+* **Sample normals** shows a sparse set of complete segments. **Evolute** traces the centres of curvature Q + (1 + g′²)(−g′, 1)/g″ where defined. A straight line has no finite evolute.
+* **Clamp mirror to interval** in Sampling settings is on by default. Squares mark points forced to an endpoint by the interval. Their segments need not be perpendicular. Turning clamping off projects onto full lines and quadratics and extends the numerical search beyond the displayed segment.
+* **Refine sharp turns** is on in the browser. The sample count is a starting count. Up to four rounds add samples near sharp bends and changes in the number of images, with a limit of three times the starting count or 2,001 source positions, whichever is smaller. Each position may have several images.
 
-* Use `x`, numbers, `pi`, `e`, `tau`, parentheses and the operators `+ - * / ^`. Both `x^2` and `x**2` work. Implicit products like `2x` and `0.55cos(3x)` work too.
-* Functions include sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, sqrt, cbrt, abs, exp, log, ln, log2, log10, floor and ceil. Angles use radians. Log and ln are natural logs.
-* For a vertical mirror enter `x = 0` or another numeric constant after the equals sign. Its sampling interval corresponds to y.
-* Use Plot bounds, pan or zoom to adjust the visible region. Both axes have equal scale. The home icon restores the initial framing. Auto fit includes all sampled points. On steep functions the initial view can crop distant values for legibility.
-* Sampling settings change the number of source points and the intervals used for projection. Each direction uses the same count. The reverse direction takes its source samples from the mirror interval.
-* Play starts or resumes the animation. Use the previous and next buttons for the start and the full static view. All points uses 60 steps and a nominal delay of 80 ms at 1×. At step 30 every point reaches the mirror. Point by point reveals one result at a time with the current path indicated by a dotted segment.
-* Click legend entries to hide traces. Export saves a PNG or SVG of the current view. The CSV contains all source, mirror and final reflected coordinates in both enabled directions, regardless of playback progress or zoom.
+## Enter functions
 
-## Mathematical method
+Use numbers, x, pi, e, tau, parentheses and the operators `+ - * / ^`. Both `x^2` and `x**2` work. Try `2x`, `0.55cos(3x)` or `(x+1)(x-1)`. The supported functions are sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, sqrt, cbrt, abs, exp, log, ln, log2, log10, floor and ceil. Angles use radians. Log and ln are natural logs.
 
-For each source sample P = (x, f(x)), minimize (t − x)² + (g(t) − f(x))². The closest point Q = (t, g(t)) is the midpoint of P and R, so R = 2Q − P. The solver stores a row for each distinct tied minimum. In the quartic example the central point has two such images. The animated position at step i is P + (i/30)(Q − P).
+Enter `x = 0` or another numeric constant after the equals sign for a vertical line. Its interval corresponds to y. Reset restores the selected preset, sampling options and playback.
 
-The general solver in reflection.py follows test.py from the linked project. It examines 2,001 mirror positions, refines candidate minima with bounded SciPy minimization, compares endpoints and retains distances within max(10⁻¹², best squared distance × 10⁻⁹). This is a finite numerical search. Features finer than the grid can be missed. Narrow the sampling interval to inspect a feature. The six examples use the same source counts and functions as the Python demos.
+## View, replay and export
 
-The original special projections apply to the whole mirror. A numerical constant, the diagonal x and a vertical line use direct projections. For x across x² the program finds real roots of 2u³ + (1 − 2x)u − x = 0 and chooses the nearest point as in squared_mirror/squared.py. For these cases the mirror interval controls the displayed segment and reverse sampling.
+Pan, zoom or edit Plot bounds to change the view. The axes have equal scale by default. Unlock the aspect ratio to scale them independently. Home restores the initial framing and Auto fit includes all sampled images. Changing a function preserves a manual view. Click a legend item to hide or restore its traces.
 
-The parser restricts expressions to real arithmetic and the listed functions. The solver skips nonfinite samples and values outside ±10¹⁰⁰. The graph breaks at detected poles or undefined samples. Discontinuity detection is numerical. Extremely oscillatory or large expressions can reach a computation limit and cause a prompt to simplify the expression or narrow the interval.
+All points uses 60 steps at a nominal 80 ms per step at 1×. Point by point reveals one image at a time with the current path indicated by a dotted segment. Export saves the current plot as PNG or SVG. CSV includes the complete source, mirror and reflected coordinates plus endpoint and tie flags for each enabled direction, independent of zoom and playback.
 
-## Files
+## Numerical method and limits
 
-- app.py provides the web service, JSON routes and source download.
-- presets.py contains project equations and sampling ranges.
-- expressions.py implements a restricted expression grammar.
-- reflection.py contains projection, curve sampling and gap detection.
-- static/ contains the interface, playback and plot exports.
-- tests/test_reflection.py checks projection, ties, endpoints, domain problems and input syntax.
+[expressions.py](expressions.py) restricts input to an allowlisted mathematical syntax tree. It folds constant subexpressions and propagates values and first and second derivatives by the chain rule. Expressions are limited to 160 characters and 125 tree nodes. Constant exponents must be within ±1024. The evaluator skips undefined or nonfinite results and magnitudes above 10¹⁰⁰.
 
-Bundled third-party assets are Plotly.js Basic 4.3.1 (MIT), Inter and JetBrains Mono (SIL Open Font License). Their license files are in static/vendor.
+[reflection_core.py](reflection_core.py) handles projection for the app and demos. For P = (x, y), it minimizes (t − x)² + (g(t) − y)². Affine mirrors use direct projection. For a quadratic, the derivative is cubic. Its turning points separate the intervals that can contain minima. Other mirrors start with a vectorized 2,001-point grid and refine curved chords. The solver collapses equal-distance runs and brackets local minima. Brent's method solves (t − x) + (g(t) − y)g′(t) = 0. At corners or discontinuities, finite differences and bounded distance minimization provide fallbacks.
+
+Ties use Euclidean distances within max(10⁻⁹, 10⁻⁶ times the smallest distance). Mirror points within 10⁻⁹ of one another are merged. [reflection.py](reflection.py) matches neighbouring feet into paths, breaking at detected poles, missing samples and large jumps.
+
+The numerical search is finite even with clamping off. Its padding uses sampled vertical separation and is capped at 10⁸. Narrow features, isolated points and rapid oscillations can be missed. At a jump the closest distance may only be approached from one side. Numerical results there approximate that limit. Narrow the sampling intervals if a calculation exceeds 15,500 candidate refinements per direction.
+
+## HTTP API
+
+[app.py](app.py) serves the UI, `GET /api/presets`, `POST /api/reflect` and `GET /download/reflection-lab.zip`. Example request body for the reflection endpoint
+
+```json
+{
+  "f": "1",
+  "g": "x^2",
+  "source": [-1, 1],
+  "mirror": [-2, 2],
+  "count": 121,
+  "mode": "closest",
+  "clamp": true,
+  "adaptive": true,
+  "mutual": false,
+  "evolute_overlay": true
+}
+```
+
+Count must be 11–1,001. Mode defaults to `closest` and also accepts `all` or `vertical`. Clamping defaults to true. The other flags default to false for API clients. Each direction contains rows `[Px, Py, Qx, Qy, Rx, Ry]` in `points`, aligned `clamped` and `tied` flags, and zero-based row indices in `paths`. Line gaps use JSON null. Calculations retain full precision. HTTP coordinates and the browser CSV use six significant digits. Invalid input returns HTTP 400 with `field` and `message`.
+
+The third-party licences for Plotly.js (MIT), Inter and JetBrains Mono (SIL Open Font License) are in `static/vendor`.

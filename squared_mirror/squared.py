@@ -1,36 +1,40 @@
 """Animate the reflection of a line across a parabola."""
 
+import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.animation import FuncAnimation, PillowWriter
 
-
-def closest_on_parabola(a):
-    # P = (a, a), Q = (u, u**2).
-    # D(u) = (u - a)**2 + (u**2 - a)**2.
-    # The coefficients below come from D'(u) / 2.
-    roots = np.roots([2, 0, 1 - 2 * a, -a])
-    candidates = roots.real[np.abs(roots.imag) < 1e-9]
-    distances_squared = (candidates - a)**2 + (candidates**2 - a)**2
-    u = candidates[np.argmin(distances_squared)]
-    return u, u**2
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reflection-lab"))
+from presets import PRESETS
+from reflection_core import reflect_curve
 
 
 def main():
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation, PillowWriter
+
     parser = ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output-dir", type=Path, default=Path.cwd(),
+        "--output-dir",
+        type=Path,
+        default=Path.cwd(),
         help="Directory for the generated GIF and PNG (defaults to the working directory)",
     )
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    a = np.linspace(-2, 3, 151)
-    start = np.column_stack((a, a))
-    closest = np.array([closest_on_parabola(value) for value in a])
+    preset = next(p for p in PRESETS if p["id"] == "line_across_parabola")
+    images = reflect_curve(
+        preset["f"],
+        preset["g"],
+        preset["source"],
+        mirror_range=preset["mirror"],
+        source_samples=preset["count"],
+    )
+    start = np.array([r.source for r in images])
+    closest = np.array([r.mirror for r in images])
 
     # Move each dot toward its closest point, then keep going.
     half_steps = 30
@@ -60,7 +64,8 @@ def main():
 
     animation = FuncAnimation(fig, draw_frame, frames=len(frames), interval=80)
     animation.save(
-        args.output_dir / "line_across_parabola.gif", writer=PillowWriter(fps=12.5),
+        args.output_dir / "line_across_parabola.gif",
+        writer=PillowWriter(fps=12.5),
     )
 
     draw_frame(len(frames) - 1)

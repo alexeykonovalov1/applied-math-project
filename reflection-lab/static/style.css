@@ -237,3 +237,19 @@ dialog .row{padding:16px 24px;border-bottom:1px solid var(--line);position:stick
  .functions.long-input{gap:10px}
  h1{line-height:1.23;text-wrap:balance}
 }
+.method-field .choice select{width:100%;height:calc(var(--control) - 5px);font-size:14px}
+.options{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.options label,.sampling-body .options label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);font-weight:500;cursor:pointer;margin:0}
+.options input{accent-color:var(--blue);margin:0;width:15px;height:15px}
+.overlays{padding:5px var(--pad) 8px}
+.sampling-body .options{margin-top:18px}
+@media(min-width:901px){
+ .controls section{gap:clamp(10px,1.8vh,20px);padding-block:clamp(14px,2.3vh,26px)}
+}
+@media(max-width:660px){
+ .method-field{grid-column:1/-1}
+ .overlays{gap:8px 12px;padding:8px 14px 3px}
+ .overlays label{font-size:11px;gap:4px}
+ .overlays input{width:13px;height:13px}
+ .stage{height:clamp(465px,65dvh,650px)}
+}

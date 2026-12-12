@@ -51,7 +51,7 @@
         <div class="field">
           <label for="f"><span class="swatch f-line"></span>Original function</label>
           <label class="input expression">
-            <span class="math">f(x) <b>=</b></span>
+            <span class="math" id="f-prefix">f(x) <b>=</b></span>
             <input id="f" aria-label="Original function" value="x" placeholder="Enter f(x)" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="160">
           </label>
           <p class="error" id="f-error" role="alert"></p>
@@ -63,6 +63,16 @@
             <input id="g" aria-label="Mirror function" value="x^2" placeholder="Enter g(x)" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="160">
           </label>
           <p class="error" id="g-error" role="alert"></p>
+        </div>
+        <div class="field method-field">
+          <label for="method">Reflection method</label>
+          <div class="choice">
+            <select id="method">
+              <option value="closest">Closest point</option>
+              <option value="all">All normals · local minima</option>
+              <option value="vertical">Vertical · 2g(x) − f(x)</option>
+            </select><i data-icon="down"></i>
+          </div>
         </div>
         <div class="row mutual">
           <label for="mutual">Mutual reflection</label>
@@ -93,7 +103,7 @@
           <p class="error" id="count-error" role="alert"></p>
           <div class="ranges">
             <div class="range-row">
-              <span>Source x</span><input class="input" id="smin" aria-label="Source minimum" inputmode="decimal"><span>to</span><input class="input" id="smax" aria-label="Source maximum" inputmode="decimal">
+              <span id="source-axis">Source x</span><input class="input" id="smin" aria-label="Source minimum" inputmode="decimal"><span>to</span><input class="input" id="smax" aria-label="Source maximum" inputmode="decimal">
             </div>
             <div class="range-row">
               <span id="mirror-axis">Mirror x</span><input class="input" id="mmin" aria-label="Mirror minimum" inputmode="decimal"><span>to</span><input class="input" id="mmax" aria-label="Mirror maximum" inputmode="decimal">
@@ -101,6 +111,10 @@
           </div>
           <p class="error" id="source-error" role="alert"></p>
           <p class="error" id="mirror-error" role="alert"></p>
+          <div class="options">
+            <label><input type="checkbox" id="clamp" checked>Clamp mirror to interval</label>
+            <label><input type="checkbox" id="adaptive" checked>Refine sharp turns</label>
+          </div>
           <p>These intervals control the calculation. Zooming only changes what you see.</p>
         </div>
       </details>
@@ -116,6 +130,11 @@
           <span></span>
           <button id="expand" title="Expand plot" aria-label="Expand plot" aria-pressed="false"><i data-icon="expand"></i></button>
         </div>
+      </div>
+      <div class="options overlays" role="group" aria-label="Plot options">
+        <label><input type="checkbox" id="lock" checked>Lock 1:1 aspect</label>
+        <label><input type="checkbox" id="normals"><span id="rays-label">Sample normals</span></label>
+        <label><input type="checkbox" id="evolute">Evolute</label>
       </div>
       <div class="chart-area">
         <div id="chart" aria-label="Original curve, mirror and reflected samples"></div>
@@ -153,11 +172,13 @@
       <h3>Closest-point reflection</h3>
       <p>For each point <em>P</em> on the original curve, find the closest point <em>Q</em> on the mirror. Continue the same distance past <em>Q</em> to get the reflected point <em>R</em>.</p>
       <div class="formula">R = 2Q − P</div>
-      <p>Curved mirrors can have multiple closest points. Each tie produces its own orange dot. Turn on <strong>Mutual reflection</strong> to reflect the mirror back across the original curve in purple.</p>
+      <p>Curved mirrors can have multiple closest points. Rings mark equally close images. Squares mark projections forced onto endpoints. Hover over a sample to see the segment through its mirror point and the distance to it. Turn on <strong>Mutual reflection</strong> to reflect the mirror back across the original curve in purple.</p>
       <h3>Enter an expression</h3>
       <p>Try <code>x^2</code>, <code>sin(2x)</code>, <code>exp(x)</code>, <code>sqrt(x)</code>, <code>abs(x)</code> or <code>ln(x)</code>. Use radians, <code>pi</code> and <code>e</code>. For a vertical mirror, type <code>x = 0</code> in the mirror field.</p>
       <h3>Explore the graph</h3>
-      <p>Drag to pan and scroll to zoom. Click legend items to hide or restore a curve. Use <strong>Sampling settings</strong> to change the source interval and the numerical mirror search. Fine details can be missed on a finite grid. The project’s special projections use the whole mirror.</p>
+      <p>Drag to pan and scroll to zoom. Click legend items to hide or restore a curve. Use <strong>Sampling settings</strong> to change the source interval and the numerical mirror search. Fine details can be missed on a finite grid. Turn off <strong>Clamp mirror to interval</strong> to extend the search. The numerical search still has finite limits. <strong>Refine sharp turns</strong> adds samples near bends and jumps.</p>
+      <h3>Compare reflections</h3>
+      <p><strong>All normals</strong> includes other local distance minima. <strong>Vertical</strong> uses the same x on both curves, skipping points outside the mirror domain. It needs two functions of x. <strong>Evolute</strong> traces the centres of curvature of the mirror where defined. Unlock the aspect ratio to stretch the axes independently.</p>
       <h3>Replay the reflection</h3>
       <p><strong>All points</strong> moves every sample to the mirror at step 30 and to its reflection at step 60. <strong>Point by point</strong> traces the result one source sample at a time. Use the end button to return to the full plot.</p>
       <a href="https://github.com/alexeykonovalov1/applied-math-project" target="_blank" rel="noopener">View the Python project <i data-icon="external"></i></a>

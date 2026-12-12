@@ -1,167 +1,185 @@
-"""Closest-point reflections, adapted from alexeykonovalov1/applied-math-project.
+"""Sample both directions with the same projection and branch rules."""
 
-The objective, bounded refinement, endpoint comparisons and distance/tie
-tolerances follow test.py. The special projections follow the three demos.
-"""
-import math
+from math import atan2, dist, isfinite
+
 import numpy as np
-from scipy.optimize import minimize_scalar
-from expressions import InputError, parse, VERTICAL
 
-GRID_SIZE = 2001
-
-
-class Curve:
-    def __init__(self, expr, span, field):
-        self.field = field
-        self.span = span
-        self.expr = expr.lower().strip().replace("−", "-")
-        self.vertical = None
-        if self.expr.startswith("x") and "=" in self.expr and field == "g":
-            match = VERTICAL.fullmatch(self.expr)
-            if not match or not abs(float(match[1])) <= 1e6:
-                raise InputError("g", "Use x = number for a vertical line, or enter g(x) alone.")
-            self.vertical = float(match[1])
-            self.fn = None
-        else:
-            self.fn = parse(expr, field)
-
-    def points(self, count):
-        values = np.linspace(*self.span, count)
-        if self.vertical is not None:
-            return np.full_like(values, self.vertical), values
-        return values, np.array([self.fn(t) for t in values])
-
-    def line(self):
-        """Put explicit gaps at invalid samples and sharp jumps across poles."""
-        xs, ys = self.points(801 if self.fn else 2)
-        if not np.any(np.isfinite(ys)):
-            raise InputError(self.field, "No real values in this sampling interval. Check the domain.")
-        line, gaps = [], False
-        prev = None
-        for x, y in zip(xs, ys):
-            if not math.isfinite(y):
-                if prev:
-                    line.append(None)
-                gaps, prev = True, None
-                continue
-            if self.fn and prev is not None:
-                u, v = prev
-                mid = self.fn((u+x)/2)
-                # A continuous, locally linear segment has negligible midpoint error.
-                delta = abs(y-v)
-                discontinuous = not math.isfinite(mid)
-                if not discontinuous and delta > 1e-6 and abs(mid - (y+v)/2) >= .4*delta:
-                    # Distinguish a jump from a smooth extremum or a corner.
-                    probes = [v] + [self.fn(u+(x-u)*i/8) for i in range(1, 8)] + [y]
-                    jump = max(abs(b-a) for a, b in zip(probes, probes[1:]))
-                    discontinuous = (not all(map(math.isfinite, probes)) or
-                                     jump > .55*(max(probes)-min(probes)))
-                if discontinuous:
-                    line.append(None)
-                    gaps = True
-            prev = (float(x), float(y))
-            line.append(prev)
-        return line, gaps
+from expressions import InputError
+from reflection_core import Curve, projector, reflection, tie_tolerance
 
 
-def parabola_closest(a):
-    # squared_mirror/squared.py, for P=(a,a), Q=(u,u²).
-    roots = np.roots([2, 0, 1 - 2*a, -a])
-    candidates = roots.real[np.abs(roots.imag) < 1e-9]
-    d = (candidates-a)**2 + (candidates**2-a)**2
-    u = float(candidates[np.argmin(d)])
-    return u, u*u
+def turning(a, b, c):
+    u, v = b[4] - a[4], b[5] - a[5]
+    x, y = c[4] - b[4], c[5] - b[5]
+    return abs(atan2(u * y - v * x, u * x + v * y))
 
 
-def numerical_projection(mirror):
-    grid, heights = mirror.points(GRID_SIZE)
-    if not np.any(np.isfinite(heights)):
-        raise InputError(mirror.field, "No finite mirror points. Try a different interval.")
-    step = float(grid[1]-grid[0])
-    refinements = 0
-
-    def closest(x, y):
-        nonlocal refinements
-        if grid[0] <= x <= grid[-1] and mirror.fn(x) == y:
-            return [(x, y)]
-
-        def objective(t):
-            h = mirror.fn(t)
-            return (float(t)-x)**2 + (h-y)**2 if math.isfinite(h) else math.inf
-
-        distances = (grid-x)**2 + (heights-y)**2
-        distances[~np.isfinite(distances)] = np.inf
-        padded = np.pad(distances, 1, constant_values=np.inf)
-        indices = np.flatnonzero(np.isfinite(distances) &
-                                 (distances <= padded[:-2]) & (distances <= padded[2:]))
-        refinements += len(indices)
-        if refinements > 15500:
-            raise InputError(mirror.field, "Too many competing minima. Narrow the sampling interval or use fewer samples.")
-        candidates = []
-        for i in indices:
-            bounds = (grid[max(0, i-1)], grid[min(len(grid)-1, i+1)])
-            with np.errstate(invalid="ignore"):
-                fit = minimize_scalar(objective, bounds=bounds, method="bounded",
-                                      options={"xatol": step*1e-7})
-            t = float(fit.x if fit.success and fit.fun < distances[i] else grid[i])
-            candidates.append((t, objective(t)))
-        best = min((distance for _, distance in candidates), default=math.inf)
-        tolerance = max(1e-12, best*1e-9)
-        kept = []
-        for t, distance in sorted(candidates):
-            if distance-best > tolerance or (kept and t-kept[-1][0] <= step*1e-4):
-                continue
-            kept.append((t, mirror.fn(t)))
-        return kept
-    return closest
+def match(left, right):
+    """Pair adjacent samples by reciprocal nearest feet across local branches."""
+    if not left or not right:
+        return []
+    if len(left) == len(right) == 1:
+        return [(0, 0)]
+    a = np.array([p[2:4] for p in left])
+    b = np.array([p[2:4] for p in right])
+    distance = np.hypot(a[:, None, 0] - b[:, 0], a[:, None, 1] - b[:, 1])
+    prev = distance.argmin(axis=0)
+    return [(i, int(j)) for i, j in enumerate(distance.argmin(axis=1)) if prev[j] == i]
 
 
-def projector(source, mirror):
-    if mirror.vertical is not None:
-        return lambda x, y: [(mirror.vertical, y)]
-    # The repo's direct projections are onto the whole line.
-    if mirror.expr == "x":
-        return lambda x, y: [((x+y)/2, (x+y)/2)]
-    try:
-        level = float(mirror.expr)
-    except ValueError:
-        level = None
-    if level is not None and abs(level) <= 1e100:
-        return lambda x, y: [(x, level)]
-    if source.expr == "x" and mirror.expr in ("x^2", "x**2", "x²"):
-        return lambda x, y: [parabola_closest(x)]
-    return numerical_projection(mirror)
+def refine(samples, sample, budget):
+    for _ in range(4):
+        times = sorted(samples)
+        edges = [match(samples[a], samples[b]) for a, b in zip(times, times[1:])]
+        split = set()
+        for i, (a, b, c) in enumerate(zip(times, times[1:], times[2:])):
+            left, mid, right = samples[a], samples[b], samples[c]
+            before = {j: k for k, j in edges[i]}
+            if (
+                len(left) != len(mid)
+                or len(mid) != len(right)
+                or any(
+                    j in before and turning(left[before[j]], mid[j], right[k]) > 0.14
+                    for j, k in edges[i + 1]
+                )
+            ):
+                split.update(((a + b) / 2, (b + c) / 2))
+        if not split or len(samples) >= budget:
+            break
+        sample(sorted(split)[: budget - len(samples)])
 
 
-def reflect(source, mirror, count):
-    project = projector(source, mirror)
-    samples, skipped, ties = [], 0, 0
-    for x, y in zip(*source.points(count)):
-        if not math.isfinite(y):
-            skipped += 1
+def branches(source, mirror, times, groups, mode):
+    """Index paths separately so animation and CSV retain source order."""
+    gaps = np.zeros(len(times) - 1, dtype=bool)
+    if source.fn:
+        t = np.array(times)
+        gaps = source.breaks(t, source.fn(t))
+    if mode == "vertical":
+        t = np.array(times)
+        gaps |= mirror.breaks(t, mirror.fn(t))
+    paths, active = [], {}
+    offset = 0
+    for i, group in enumerate(groups):
+        current = {}
+        if i and not gaps[i - 1]:
+            prior = groups[i - 1]
+            for j, k in match(prior, group):
+                a, b = prior[j], group[k]
+                chord = dist(a[:2], b[:2])
+                if mode != "vertical" and (
+                    dist(a[2:4], b[2:4]) > 5 * chord or dist(a[4:], b[4:]) > 10 * chord
+                ):
+                    continue
+                current[k] = active[j]
+        for k in range(len(group)):
+            if k not in current:
+                current[k] = []
+                paths.append(current[k])
+            current[k].append(offset + k)
+        active = current
+        offset += len(group)
+    return [path for path in paths if len(path) > 1]
+
+
+def reflect(source, mirror, count, mode, clamp, adaptive):
+    project = projector(source, mirror, mode, clamp)
+    samples, flags = {}, {}
+
+    def sample(times):
+        for t, x, y in zip(times, *source.points_at(np.asarray(times))):
+            x, y = float(x), float(y)
+            feet = project(x, y) if isfinite(y) else []
+            samples[t] = [reflection(x, y, q) for q in feet]
+            flags[t] = [q.clamped for q in feet]
+
+    sample(np.linspace(*source.span, count))
+    if adaptive:
+        refine(samples, sample, min(2001, count * 3))
+    times = sorted(samples)
+    groups = [samples[t] for t in times]
+    points, clamped, tied = [], [], []
+    ties = 0
+    for t, rows in zip(times, groups):
+        if not rows:
             continue
-        x, y = float(x), float(y)
-        closest = project(x, y)
-        if not closest:
-            skipped += 1
-        if len(closest) > 1:
-            ties += 1
-        for u, v in closest:
-            samples.append((x, y, u, v, 2*u-x, 2*v-y))
-    if not samples:
+        distances = [dist(p[:2], p[2:4]) for p in rows]
+        best = min(distances)
+        nearest = [d - best <= tie_tolerance(best) for d in distances]
+        multi = sum(nearest) > 1
+        ties += multi
+        points.extend(rows)
+        clamped.extend(flags[t])
+        tied.extend(multi and n for n in nearest)
+    if not points:
         raise InputError(source.field, "No samples can be reflected. Check the sampling intervals.")
-    return dict(points=samples, skipped=skipped, ties=ties)
+    return dict(
+        points=points,
+        skipped=sum(not g for g in groups),
+        ties=ties,
+        clamped=clamped,
+        tied=tied,
+        paths=branches(source, mirror, times, groups, mode),
+    )
 
 
-def compute(f, g, source, mirror, count, mutual=False):
+def evolute(curve):
+    """Centres of curvature Q + (1+g'²)/g'' (-g',1), split at inflections."""
+    if curve.fn is None:
+        return []
+    line = []
+    previous = None
+    for t, v in zip(*curve.points(801)):
+        slope, second = curve.fn.derivatives(t)
+        if isfinite(v) and isfinite(slope) and isfinite(second) and second:
+            scale = (1 + slope * slope) / second
+            x, y = t - scale * slope, v + scale
+            if abs(x) <= 1e100 and abs(y) <= 1e100:
+                if previous is not None and previous * second < 0:
+                    line.append(None)
+                line.append((float(x), float(y)))
+                previous = second
+                continue
+        if previous is not None:
+            line.append(None)
+        previous = None
+    return line
+
+
+def compute(
+    f,
+    g,
+    source,
+    mirror,
+    count,
+    mutual=False,
+    mode="closest",
+    clamp=True,
+    adaptive=False,
+    evolute_overlay=False,
+):
     for span, field in ((source, "source"), (mirror, "mirror")):
-        if not (-1e6 <= span[0] < span[1] <= 1e6 and span[1]-span[0] >= 1e-6):
-            raise InputError(field, "Use increasing limits between −10⁶ and 10⁶, at least 0.000001 apart.")
+        if not (-1e6 <= span[0] < span[1] <= 1e6 and span[1] - span[0] >= 1e-6):
+            raise InputError(
+                field, "Use increasing limits between −10⁶ and 10⁶, at least 0.000001 apart."
+            )
+    if mode not in ("closest", "all", "vertical"):
+        raise InputError("mode", "Choose closest, all or vertical reflection.")
     original, target = Curve(f, source, "f"), Curve(g, mirror, "g")
     f_line, f_gaps = original.line()
     g_line, g_gaps = target.line()
-    forward = reflect(original, target, count)
-    reverse = reflect(target, original, count) if mutual else None
-    return dict(original=f_line, mirror=g_line, forward=forward, reverse=reverse,
-                vertical=target.vertical, gaps=f_gaps or g_gaps)
+    options = count, mode, clamp, adaptive
+    result = dict(
+        original=f_line,
+        mirror=g_line,
+        forward=reflect(original, target, *options),
+        reverse=reflect(target, original, *options) if mutual else None,
+        vertical=target.vertical,
+        gaps=f_gaps or g_gaps,
+    )
+    if evolute_overlay:
+        with np.errstate(all="ignore"):
+            result["evolute"] = evolute(target)
+            if mutual:
+                result["reverse_evolute"] = evolute(original)
+    return result
