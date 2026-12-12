@@ -2,6 +2,20 @@
 
 These demos reflect sampled points across a mirror. For each source point \(P\), they find a closest point \(Q\) on the mirror and plot the reflection \(R = 2Q - P\). The animations show the points moving to the mirror and continuing the same distance past it.
 
+## Try Reflection Lab
+
+[Reflection Lab](reflection-lab/) lets you edit both functions, replay the six examples below and reflect the curves across each other. Scrub to step 30 to see the closest points on the mirror, or jump to step 60 for the final reflection. The quartic example shows how one source point can have two equally close mirror points.
+
+With Python 3.11 or newer, run these commands from the repository root in a virtual environment.
+
+```sh
+cd reflection-lab
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) in your browser. The [app guide](reflection-lab/README.md) covers setup, function syntax, sampling and tests.
+
 ## Run the demos
 
 From the repository root, install the plotting and numerical dependencies.
