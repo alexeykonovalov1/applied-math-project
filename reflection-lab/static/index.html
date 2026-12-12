@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Reflection Lab · Curve workspace</title>
+  <link rel="icon" href="/static/mark.svg">
+  <link rel="preload" href="/static/vendor/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/vendor/plotly.min.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="container">
+      <div class="brand"><img width="38" height="38" src="/static/mark.svg" alt="">Reflection Lab</div>
+      <div class="actions">
+        <button id="help" class="quiet"><i data-icon="help"></i><span>How it works</span></button>
+        <div class="menu-wrap">
+          <button id="export" class="primary" aria-expanded="false" aria-controls="exports">
+            <i data-icon="download"></i>Export<i class="caret" data-icon="down"></i>
+          </button>
+          <div class="menu right" id="exports" hidden>
+            <button id="png"><i data-icon="image"></i>Plot as PNG</button>
+            <button id="svg"><i data-icon="image"></i>Plot as SVG</button>
+            <button id="csv"><i data-icon="file"></i>Reflection data (CSV)</button>
+            <hr>
+            <a href="/download/reflection-lab.zip" download><i data-icon="code"></i>App source (ZIP)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main class="container workspace">
+    <aside class="card controls" aria-label="Reflection controls">
+      <section class="functions">
+        <div class="row">
+          <h2>Functions</h2>
+          <button id="reset" class="text-button" title="Reset functions, bounds and playback"><i data-icon="reset"></i>Reset</button>
+        </div>
+        <div class="field preset-field">
+          <label for="preset">Preset</label>
+          <div class="menu-wrap">
+            <button id="preset" class="input" aria-expanded="false" aria-controls="presets">
+              <i data-icon="wave"></i><span id="preset-name">Line across parabola</span><i class="caret" data-icon="down"></i>
+            </button>
+            <div class="menu" id="presets" hidden></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="f"><span class="swatch f-line"></span>Original function</label>
+          <label class="input expression">
+            <span class="math">f(x) <b>=</b></span>
+            <input id="f" aria-label="Original function" value="x" placeholder="Enter f(x)" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="160">
+          </label>
+          <p class="error" id="f-error" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="g"><span class="swatch g-line"></span>Mirror function</label>
+          <label class="input expression">
+            <span class="math" id="g-prefix">g(x) <b>=</b></span>
+            <input id="g" aria-label="Mirror function" value="x^2" placeholder="Enter g(x)" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="160">
+          </label>
+          <p class="error" id="g-error" role="alert"></p>
+        </div>
+        <div class="row mutual">
+          <label for="mutual">Mutual reflection</label>
+          <button id="about-mutual" class="small-help" aria-label="About mutual reflection" title="Also reflect the mirror across the original function"><i data-icon="info"></i></button>
+          <input type="checkbox" role="switch" id="mutual" aria-label="Mutual reflection">
+        </div>
+      </section>
+      <section class="bounds">
+        <div class="row">
+          <h2>Plot bounds</h2>
+          <button id="fit" class="text-button" title="Fit the curves and all reflected points"><i data-icon="fit"></i>Auto fit</button>
+        </div>
+        <div class="ranges">
+          <div class="range-row">
+            <span>x-axis</span><input class="input" id="xmin" aria-label="X minimum" inputmode="decimal"><span>to</span><input class="input" id="xmax" aria-label="X maximum" inputmode="decimal">
+          </div>
+          <div class="range-row">
+            <span>y-axis</span><input class="input" id="ymin" aria-label="Y minimum" inputmode="decimal"><span>to</span><input class="input" id="ymax" aria-label="Y maximum" inputmode="decimal">
+          </div>
+        </div>
+        <p class="error" id="bounds-error" role="alert"></p>
+      </section>
+      <details id="sampling">
+        <summary><i data-icon="sliders"></i>Sampling settings<i class="caret" data-icon="down"></i></summary>
+        <div class="sampling-body">
+          <label for="count">Source samples</label>
+          <input class="input" type="number" id="count" min="11" max="1001" value="151">
+          <p class="error" id="count-error" role="alert"></p>
+          <div class="ranges">
+            <div class="range-row">
+              <span>Source x</span><input class="input" id="smin" aria-label="Source minimum" inputmode="decimal"><span>to</span><input class="input" id="smax" aria-label="Source maximum" inputmode="decimal">
+            </div>
+            <div class="range-row">
+              <span id="mirror-axis">Mirror x</span><input class="input" id="mmin" aria-label="Mirror minimum" inputmode="decimal"><span>to</span><input class="input" id="mmax" aria-label="Mirror maximum" inputmode="decimal">
+            </div>
+          </div>
+          <p class="error" id="source-error" role="alert"></p>
+          <p class="error" id="mirror-error" role="alert"></p>
+          <p>These intervals control the calculation. Zooming only changes what you see.</p>
+        </div>
+      </details>
+    </aside>
+
+    <section id="stage" class="card stage" aria-label="Reflection plot">
+      <div class="plot-heading row">
+        <h1 id="title">Reflection of <em>y = x</em> across <em>y = x²</em></h1>
+        <div class="tools">
+          <button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <button id="home" title="Reset view" aria-label="Reset view"><i data-icon="home"></i></button>
+          <span></span>
+          <button id="expand" title="Expand plot" aria-label="Expand plot" aria-pressed="false"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+      <div class="chart-area">
+        <div id="chart" aria-label="Original curve, mirror and reflected samples"></div>
+        <div id="loading" role="status" hidden>Calculating…</div>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <div class="playback">
+        <div class="transport">
+          <button id="play" class="play" aria-label="Play" title="Play"><i data-icon="play"></i></button>
+          <button id="restart" aria-label="Go to start" title="Go to start"><i data-icon="start"></i></button>
+          <button id="finish" aria-label="Show final reflection" title="Show final reflection"><i data-icon="end"></i></button>
+        </div>
+        <div class="timeline">
+          <input id="progress" type="range" min="0" max="60" value="60" aria-label="Reflection progress">
+          <output id="step" for="progress">Step <strong>60</strong> / 60</output>
+        </div>
+        <div class="choices">
+          <label class="choice speed" title="Playback speed">
+            <select id="speed" aria-label="Playback speed">
+              <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+            </select><i data-icon="down"></i>
+          </label>
+          <label class="choice mode" title="Animation mode">
+            <select id="mode" aria-label="Animation mode"><option value="all">All points</option><option value="trace">Point by point</option></select>
+            <i data-icon="down"></i>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="row"><h2 id="guide-title">How it works</h2><button id="close" aria-label="Close guide"><i data-icon="close"></i></button></div>
+    <div class="guide-content">
+      <h3>Closest-point reflection</h3>
+      <p>For each point <em>P</em> on the original curve, find the closest point <em>Q</em> on the mirror. Continue the same distance past <em>Q</em> to get the reflected point <em>R</em>.</p>
+      <div class="formula">R = 2Q − P</div>
+      <p>Curved mirrors can have multiple closest points. Each tie produces its own orange dot. Turn on <strong>Mutual reflection</strong> to reflect the mirror back across the original curve in purple.</p>
+      <h3>Enter an expression</h3>
+      <p>Try <code>x^2</code>, <code>sin(2x)</code>, <code>exp(x)</code>, <code>sqrt(x)</code>, <code>abs(x)</code> or <code>ln(x)</code>. Use radians, <code>pi</code> and <code>e</code>. For a vertical mirror, type <code>x = 0</code> in the mirror field.</p>
+      <h3>Explore the graph</h3>
+      <p>Drag to pan and scroll to zoom. Click legend items to hide or restore a curve. Use <strong>Sampling settings</strong> to change the source interval and the numerical mirror search. Fine details can be missed on a finite grid. The project’s special projections use the whole mirror.</p>
+      <h3>Replay the reflection</h3>
+      <p><strong>All points</strong> moves every sample to the mirror at step 30 and to its reflection at step 60. <strong>Point by point</strong> traces the result one source sample at a time. Use the end button to return to the full plot.</p>
+      <a href="https://github.com/alexeykonovalov1/applied-math-project" target="_blank" rel="noopener">View the Python project <i data-icon="external"></i></a>
+    </div>
+  </dialog>
+</body>
+</html>
